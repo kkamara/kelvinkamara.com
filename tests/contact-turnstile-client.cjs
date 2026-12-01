@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const pug = require('pug');
 
 function setup(hasWidget = true) {
   const elements = new Map();
@@ -48,8 +49,10 @@ function setup(hasWidget = true) {
   };
   const window = {
     turnstile: {
-      execute: selector => calls.push(['execute', selector]),
-      reset: selector => calls.push(['reset', selector]),
+      reset: selector => {
+        calls.push(['reset', selector]);
+        element("input[name='cf-turnstile-response']").val('');
+      },
     },
   };
   const context = vm.createContext({ $, document, window, console });
@@ -63,30 +66,40 @@ function setup(hasWidget = true) {
   return { element, context, calls, getRequest: () => request };
 }
 
-test('contact runs Turnstile only on submit, sends its token once, and resets after the request', () => {
+test('contact displays an automatically executed Turnstile widget', () => {
+  const html = pug.renderFile('src/views/layouts/partials/hero.pug', { turnstile_sitekey: 'site-key' });
+  assert.match(html, /class="cf-turnstile captcha-widget"/);
+  assert.doesNotMatch(html, /data-execution="execute"/);
+  assert.doesNotMatch(html, /data-retry="never"/);
+});
+
+test('contact requires a solved challenge and sends its token once', () => {
   const page = setup();
   const form = page.element('#contact-form');
-  assert.equal(page.calls.length, 0);
   form.trigger('submit');
-  form.trigger('submit');
-  assert.equal(page.element('#submit').disabled, true);
-  assert.equal(page.calls.length, 1);
   assert.equal(page.getRequest(), undefined);
+  assert.equal(page.element('.captcha-field').hasClass('is-invalid'), true);
 
-  page.context.onContactCaptchaSolved('verified-token');
-  assert.equal(page.getRequest().options.data['cf-turnstile-response'], 'verified-token');
-  page.getRequest().onFail({ responseJSON: { message: 'Captcha verification failed' } });
-  page.getRequest().onAlways();
+  page.element("input[name='cf-turnstile-response']").val('verified-token');
+  page.context.onContactCaptchaSolved();
+  assert.equal(page.element('.captcha-field').hasClass('is-invalid'), false);
+  form.trigger('submit');
+  const request = page.getRequest();
+  form.trigger('submit');
+  assert.equal(page.getRequest(), request);
+  assert.equal(page.element('#submit').disabled, true);
+  assert.equal(request.options.data['cf-turnstile-response'], 'verified-token');
+  request.onFail({ responseJSON: { message: 'Captcha verification failed' } });
+  request.onAlways();
   assert.equal(page.element('#submit').disabled, false);
   assert.equal(page.element('.captcha-field').hasClass('is-invalid'), true);
-  assert.deepEqual(page.calls[1], ['reset', '.captcha-widget']);
+  assert.deepEqual(page.calls, [['reset', '.captcha-widget']]);
 
   form.trigger('submit');
-  page.context.onContactCaptchaError();
-  assert.equal(page.element('#submit').disabled, false);
+  assert.equal(page.getRequest(), request);
+  page.element("input[name='cf-turnstile-response']").val('new-token');
+  page.context.onContactCaptchaSolved();
   form.trigger('submit');
-  assert.deepEqual(page.calls.slice(-2), [['reset', '.captcha-widget'], ['execute', '.captcha-widget']]);
-  page.context.onContactCaptchaSolved('new-token');
   assert.equal(page.getRequest().options.data['cf-turnstile-response'], 'new-token');
 });
 

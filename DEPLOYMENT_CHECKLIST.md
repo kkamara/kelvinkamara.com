@@ -428,7 +428,7 @@ RATE_LIMIT_MAX=10000   # requests per window
 3. Check Turnstile widget loads in browser console
 4. Verify correct test keys for development
 5. Check the running production process has the matching production site key and secret, then restart it after changing either key
-6. Submit the contact form and check server logs for Turnstile verification failures. The widget runs when the form is submitted; loading the page alone does not call Siteverify.
+6. Submit the contact form and check server logs for Turnstile verification failures. Loading the widget alone does not call Siteverify.
 7. Check outbound HTTPS access to `challenges.cloudflare.com`. Cloudflare's warning can also appear when visitors do not submit the form; confirm a real submission reaches Siteverify before diagnosing dashboard metrics.
 
 ### High Memory Usage
