@@ -15,6 +15,10 @@ $(document).ready(function() {
     const $message = $("#message");
     const $contactForm = $("#contact-form");
     const $captchaField = $(".captcha-field");
+    const $submit = $contactForm.find("#submit");
+    let pendingContact = null;
+    let contactBusy = false;
+    let captchaNeedsReset = false;
 
     /* clear inputs on page load */
     $name.val("");
@@ -92,6 +96,8 @@ $(document).ready(function() {
     $contactForm.on("submit", function(e) {
         e.preventDefault();
 
+        if (contactBusy) return;
+
         if (
             $name.hasClass("is-invalid") ||
             $email.hasClass("is-invalid") ||
@@ -103,15 +109,56 @@ $(document).ready(function() {
         data.name = $name.val();
         data.email = $email.val();
         if ($message.val().length) data.message = $message.val();
-        data["cf-turnstile-response"] = $(
-            "input[name='cf-turnstile-response']"
-        ).val();
-
-        if (!data["cf-turnstile-response"]) {
-            setCaptchaInvalid(true);
+        contactBusy = true;
+        $submit.prop("disabled", true);
+        if ($captchaField.length) {
+            if (!window.turnstile || "function" !== typeof window.turnstile.execute) {
+                contactBusy = false;
+                $submit.prop("disabled", false);
+                setCaptchaInvalid(true);
+                $(".error").toggle();
+                return;
+            }
+            pendingContact = data;
+            try {
+                if (captchaNeedsReset) {
+                    window.turnstile.reset(".captcha-widget");
+                    captchaNeedsReset = false;
+                }
+                window.turnstile.execute(".captcha-widget");
+            } catch (error) {
+                pendingContact = null;
+                contactBusy = false;
+                $submit.prop("disabled", false);
+                setCaptchaInvalid(true);
+                console.error("Could not start CAPTCHA verification:", error);
+                $(".error").toggle();
+            }
             return;
         }
 
+        sendContact(data);
+    });
+
+    $contactForm.on("contactCaptchaSolved", function(e, token) {
+        if (!pendingContact || !token) return;
+        const data = pendingContact;
+        pendingContact = null;
+        data["cf-turnstile-response"] = token;
+        sendContact(data);
+    });
+
+    $contactForm.on("contactCaptchaFailed", function() {
+        if (!pendingContact) return;
+        pendingContact = null;
+        contactBusy = false;
+        captchaNeedsReset = true;
+        $submit.prop("disabled", false);
+        setCaptchaInvalid(true);
+        $(".error").toggle();
+    });
+
+    function sendContact(data) {
         setCaptchaInvalid(false);
 
         // send ajax request
@@ -148,11 +195,13 @@ $(document).ready(function() {
                 $(".error").toggle();
             })
             .always(function() {
-                if (window.turnstile && "function" === typeof window.turnstile.reset) {
-                    window.turnstile.reset();
+                contactBusy = false;
+                $submit.prop("disabled", false);
+                if ($captchaField.length && window.turnstile && "function" === typeof window.turnstile.reset) {
+                    window.turnstile.reset(".captcha-widget");
                 }
             });
-    });
+    }
 
     handleNavCurrentClass();
 });
@@ -322,14 +371,17 @@ function handleNavCurrentClass() {
 // in the contact form template, so they are used even without JS call-sites.
 // Note: Chrome's warning text mentions a preload resource. In this codebase we do
 // not add a Turnstile preload tag directly; the preload is introduced by Turnstile.
-function onContactCaptchaSolved() {
+function onContactCaptchaSolved(token) {
     $(".captcha-field").removeClass("is-invalid");
+    $("#contact-form").trigger("contactCaptchaSolved", [token]);
 }
 
 function onContactCaptchaExpired() {
     $(".captcha-field").addClass("is-invalid");
+    $("#contact-form").trigger("contactCaptchaFailed");
 }
 
 function onContactCaptchaError() {
     $(".captcha-field").addClass("is-invalid");
+    $("#contact-form").trigger("contactCaptchaFailed");
 }

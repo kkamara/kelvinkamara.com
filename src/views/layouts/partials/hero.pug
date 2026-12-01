@@ -55,7 +55,7 @@
             if turnstile_sitekey
               .form-group.d-flex.justify-content-center
                 .captcha-field
-                  .cf-turnstile.captcha-widget(data-sitekey=turnstile_sitekey data-action="contact" data-callback="onContactCaptchaSolved" data-expired-callback="onContactCaptchaExpired" data-error-callback="onContactCaptchaError")
+                  .cf-turnstile.captcha-widget(data-sitekey=turnstile_sitekey data-action="contact" data-execution="execute" data-retry="never" data-callback="onContactCaptchaSolved" data-expired-callback="onContactCaptchaExpired" data-error-callback="onContactCaptchaError")
             .form-group.text-center
               button#submit.btn.btn-primary(name="submit") Submit
 

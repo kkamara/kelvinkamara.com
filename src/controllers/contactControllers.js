@@ -35,31 +35,37 @@ const contact = asyncHandler(async (req, res) => {
   const message = req.bodyString("message");
   const captchaToken = req.body['cf-turnstile-response'] || '';
 
-  // CAPTCHA verification
-  if (config.turnstileSitekey && config.turnstileSecret) {
-    if (!captchaToken) {
+  if (!config.turnstileSitekey || !config.turnstileSecret) {
+    if (config.nodeEnv === 'production' || config.turnstileSitekey || config.turnstileSecret) {
+      console.error('Turnstile configuration incomplete: both TURNSTILE_SITEKEY and TURNSTILE_SECRET are required.');
+      res.status(status.INTERNAL_SERVER_ERROR);
+      throw new Error(message500);
+    }
+  } else {
+    if (typeof captchaToken !== 'string' || !captchaToken || captchaToken.length > 2048) {
       res.status(status.BAD_REQUEST);
       throw new Error("Captcha is required before submitting.");
     }
 
+    let captchaResult;
     try {
-      const captchaResult = await verifyTurnstile(captchaToken);
-
-      if (!captchaResult.success) {
-        res.status(status.BAD_REQUEST);
-        throw new Error("Captcha verification failed. Please try again.");
-      }
-
-      // Validate hostname for non-production environments
-      if (config.nodeEnv === 'local' || config.nodeEnv === 'development') {
-        const hostname = captchaResult.hostname || '';
-        if (hostname && !hostname.includes('localhost') && hostname !== 'example.com') {
-          console.warn('Hostname mismatch in CAPTCHA:', hostname);
-        }
-      }
+      captchaResult = await verifyTurnstile(captchaToken);
     } catch (error) {
-      res.status(status.INTERNAL_SERVER_ERROR)
+      res.status(status.INTERNAL_SERVER_ERROR);
       throw new Error(message500);
+    }
+
+    if (!captchaResult || captchaResult.success !== true) {
+      console.warn('Turnstile rejected contact submission:', captchaResult && captchaResult['error-codes']);
+      res.status(status.BAD_REQUEST);
+      throw new Error("Captcha verification failed. Please try again.");
+    }
+
+    if (config.nodeEnv === 'local' || config.nodeEnv === 'development') {
+      const hostname = captchaResult.hostname || '';
+      if (hostname && !hostname.includes('localhost') && hostname !== 'example.com') {
+        console.warn('Hostname mismatch in CAPTCHA:', hostname);
+      }
     }
   }
 
