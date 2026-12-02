@@ -36,19 +36,15 @@ const sequelizeOptions = {
      },
 };
 
-if (config.databaseURL) {
-  sequelize = new Sequelize(config.databaseURL, sequelizeOptions);
-} else {
-  sequelize = new Sequelize(
-    seqConfig.database,
-    seqConfig.username,
-    seqConfig.password,
-    {
-      ...sequelizeOptions,
-      host: process.env.DB_HOST || seqConfig.host,
-    },
-  );
-}
+sequelize = new Sequelize(
+  seqConfig.database,
+  seqConfig.username,
+  seqConfig.password,
+  {
+    ...sequelizeOptions,
+    host: seqConfig.host,
+  },
+);
 
 fs
   .readdirSync(__dirname)
