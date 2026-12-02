@@ -28,8 +28,8 @@
 * [NodeJS](https://nodejs.org/en/)
 
 ```bash
-# Configure your database credentials in config.json
-# (and also .env for Docker)
+# Configure database credentials in config.json.
+# For Docker, match its local section to the MySQL settings in .env.
 cp config.example.json config.json
 cp .env.example .env
 npm install --global yarn
