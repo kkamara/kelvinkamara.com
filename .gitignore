@@ -6,7 +6,7 @@ database.sqlite
 db.sqlite
 tmp
 config.json
-.env.dev
+.env.staging
 .env.production
 config.production.json
 backups
